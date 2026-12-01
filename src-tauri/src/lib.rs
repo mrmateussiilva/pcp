@@ -8,6 +8,7 @@ use core::consumo::ConsumoService;
 use core::cortador::CortadorService;
 use core::notepad_srv::NotepadService;
 use core::pastas;
+use core::planejamento::PlanejamentoStore;
 use core::shopee::ShopeeService;
 use core::tiff_proc::TiffService;
 use core::zap_srv::ZapService;
@@ -41,6 +42,7 @@ pub fn run() {
             let cfg_mgr = ConfigManager::new(dados_dir.clone());
             let cfg_inicial = cfg_mgr.get();
             app.manage(cfg_mgr);
+            app.manage(PlanejamentoStore::new(dados_dir.clone()));
             app.manage(NotepadService::new());
             app.manage(ZapService::new());
             app.manage(TiffService::new());
@@ -231,6 +233,13 @@ pub fn run() {
             commands::explorer::explorer_parar_monitoramento,
             commands::explorer::explorer_pasta_monitorada,
             commands::explorer::explorer_buscar_por_imagem,
+            commands::planejamento::planejamento_get_cadastros,
+            commands::planejamento::planejamento_salvar_cadastros,
+            commands::planejamento::planejamento_calcular,
+            commands::planejamento::planejamento_listar_planos,
+            commands::planejamento::planejamento_salvar_plano,
+            commands::planejamento::planejamento_excluir_plano,
+            commands::planejamento::planejamento_enviar_calandragem,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

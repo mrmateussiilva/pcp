@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   BarChart3,
+  CalendarClock,
   FileText,
   Flame,
   FolderOpen,
@@ -37,6 +38,7 @@ import { BolsinhasPage } from "./pages/BolsinhasPage";
 import { CortadorPage } from "./pages/CortadorPage";
 import { ConsumoPage } from "./pages/ConsumoPage";
 import { ShopeePage } from "./pages/ShopeePage";
+import { PlanejamentoPage } from "./pages/PlanejamentoPage";
 import { CalandragemPage } from "./pages/CalandragemPage";
 import { NotepadPage } from "./pages/NotepadPage";
 import { WhatsappPage } from "./pages/WhatsappPage";
@@ -63,6 +65,8 @@ export function ModuleIcon({ id, className = "w-4 h-4" }: { id: ModuloId; classN
       return <BarChart3 className={className} />;
     case "shopee":
       return <PackageCheck className={className} />;
+    case "planejamento":
+      return <CalendarClock className={className} />;
     case "calandragem":
       return <Flame className={className} />;
     case "notepad":
@@ -563,6 +567,7 @@ function AppContent() {
             {atual === "cortador" && <CortadorPage />}
             {atual === "consumo" && <ConsumoPage />}
             {atual === "shopee" && <ShopeePage />}
+            {atual === "planejamento" && <PlanejamentoPage />}
             {atual === "calandragem" && <CalandragemPage />}
             {atual === "notepad" && <NotepadPage />}
             {atual === "whatsapp" && <WhatsappPage />}

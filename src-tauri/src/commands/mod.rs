@@ -5,6 +5,7 @@ pub mod cortador;
 pub mod explorer;
 pub mod notepad;
 pub mod pastas;
+pub mod planejamento;
 pub mod shopee;
 pub mod tiff;
 pub mod whatsapp;

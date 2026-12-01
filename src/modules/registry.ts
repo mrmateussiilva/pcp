@@ -7,6 +7,7 @@ export type ModuloId =
   | "cortador"
   | "consumo"
   | "shopee"
+  | "planejamento"
   | "calandragem"
   | "notepad"
   | "whatsapp";
@@ -83,6 +84,15 @@ export const MODULOS: ModuloMeta[] = [
     nome: "Fichas Shopee",
     tipo: "WATCHER",
     descricao: "Renderização da Declaração de Conteúdo e pareamento horário com fotos do WhatsApp.",
+    pronto: true,
+  },
+  {
+    id: "planejamento",
+    codigo: "PLN-07",
+    grupo: "PRODUÇÃO",
+    nome: "Planejamento",
+    tipo: "CALC",
+    descricao: "Organização de produções por peças (L×A) ou metros corridos, encaixe por impressora/tecido e envio para Calandragem.",
     pronto: true,
   },
   {
