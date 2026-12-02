@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -31,18 +31,19 @@ import { ShortcutsModal } from "./components/ShortcutsModal";
 import { UpdateModal } from "./components/UpdateModal";
 import { UpdaterProvider, useUpdater } from "./hooks/useUpdater";
 import { HomePage } from "./pages/HomePage";
-import { PastasDiaPage } from "./pages/PastasDiaPage";
-import { ExplorerPage } from "./pages/ExplorerPage";
-import { TiffProcessorPage } from "./pages/TiffProcessorPage";
-import { BolsinhasPage } from "./pages/BolsinhasPage";
-import { CortadorPage } from "./pages/CortadorPage";
-import { ConsumoPage } from "./pages/ConsumoPage";
-import { ShopeePage } from "./pages/ShopeePage";
-import { PlanejamentoPage } from "./pages/PlanejamentoPage";
-import { CalandragemPage } from "./pages/CalandragemPage";
-import { NotepadPage } from "./pages/NotepadPage";
-import { WhatsappPage } from "./pages/WhatsappPage";
-import { AboutPage } from "./pages/AboutPage";
+
+const PastasDiaPage = lazy(() => import("./pages/PastasDiaPage").then((m) => ({ default: m.PastasDiaPage })));
+const ExplorerPage = lazy(() => import("./pages/ExplorerPage").then((m) => ({ default: m.ExplorerPage })));
+const TiffProcessorPage = lazy(() => import("./pages/TiffProcessorPage").then((m) => ({ default: m.TiffProcessorPage })));
+const BolsinhasPage = lazy(() => import("./pages/BolsinhasPage").then((m) => ({ default: m.BolsinhasPage })));
+const CortadorPage = lazy(() => import("./pages/CortadorPage").then((m) => ({ default: m.CortadorPage })));
+const ConsumoPage = lazy(() => import("./pages/ConsumoPage").then((m) => ({ default: m.ConsumoPage })));
+const ShopeePage = lazy(() => import("./pages/ShopeePage").then((m) => ({ default: m.ShopeePage })));
+const PlanejamentoPage = lazy(() => import("./pages/PlanejamentoPage").then((m) => ({ default: m.PlanejamentoPage })));
+const CalandragemPage = lazy(() => import("./pages/CalandragemPage").then((m) => ({ default: m.CalandragemPage })));
+const NotepadPage = lazy(() => import("./pages/NotepadPage").then((m) => ({ default: m.NotepadPage })));
+const WhatsappPage = lazy(() => import("./pages/WhatsappPage").then((m) => ({ default: m.WhatsappPage })));
+const AboutPage = lazy(() => import("./pages/AboutPage").then((m) => ({ default: m.AboutPage })));
 
 const GRUPOS = ["DIA A DIA", "PRODUÇÃO", "COMUNICAÇÃO"] as const;
 const NAV_ORDER: (ModuloId | "about")[] = ["inicio", ...MODULOS.map((m) => m.id), "about"];
@@ -559,19 +560,27 @@ function AppContent() {
 
           {/* Área de Trabalho Central */}
           <main className="flex-1 overflow-y-auto bg-[#f8f9fa] dark:bg-[#09090b]">
-            {atual === "inicio" && <HomePage onAbrir={setAtual} statusMap={statusMap} driveBase={driveBase} />}
-            {atual === "pastas" && <PastasDiaPage />}
-            {atual === "explorer" && <ExplorerPage onNavigate={setAtual} />}
-            {atual === "tiff" && <TiffProcessorPage />}
-            {atual === "bolsinhas" && <BolsinhasPage />}
-            {atual === "cortador" && <CortadorPage />}
-            {atual === "consumo" && <ConsumoPage />}
-            {atual === "shopee" && <ShopeePage />}
-            {atual === "planejamento" && <PlanejamentoPage />}
-            {atual === "calandragem" && <CalandragemPage />}
-            {atual === "notepad" && <NotepadPage />}
-            {atual === "whatsapp" && <WhatsappPage />}
-            {atual === "about" && <AboutPage />}
+            <Suspense
+              fallback={
+                <div className="h-full flex items-center justify-center font-mono text-xs text-slate-400 dark:text-zinc-500">
+                  CARREGANDO MÓDULO...
+                </div>
+              }
+            >
+              {atual === "inicio" && <HomePage onAbrir={setAtual} statusMap={statusMap} driveBase={driveBase} />}
+              {atual === "pastas" && <PastasDiaPage />}
+              {atual === "explorer" && <ExplorerPage onNavigate={setAtual} />}
+              {atual === "tiff" && <TiffProcessorPage />}
+              {atual === "bolsinhas" && <BolsinhasPage />}
+              {atual === "cortador" && <CortadorPage />}
+              {atual === "consumo" && <ConsumoPage />}
+              {atual === "shopee" && <ShopeePage />}
+              {atual === "planejamento" && <PlanejamentoPage />}
+              {atual === "calandragem" && <CalandragemPage />}
+              {atual === "notepad" && <NotepadPage />}
+              {atual === "whatsapp" && <WhatsappPage />}
+              {atual === "about" && <AboutPage />}
+            </Suspense>
           </main>
         </div>
 
