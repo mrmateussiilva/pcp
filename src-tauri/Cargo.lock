@@ -3498,6 +3498,7 @@ dependencies = [
  "notify",
  "rayon",
  "regex",
+ "reqwest",
  "serde",
  "serde_json",
  "tauri",

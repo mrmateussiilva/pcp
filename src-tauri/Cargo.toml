@@ -39,6 +39,7 @@ regex = "1"
 dirs = "6"
 base64 = "0.22"
 fast_image_resize = "5"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
 tauri-plugin-single-instance = "2"

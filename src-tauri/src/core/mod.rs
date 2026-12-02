@@ -13,4 +13,5 @@ pub mod pastas;
 pub mod planejamento;
 pub mod shopee;
 pub mod tiff_proc;
+pub mod zap_client;
 pub mod zap_srv;

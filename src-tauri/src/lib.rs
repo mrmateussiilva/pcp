@@ -47,7 +47,7 @@ pub fn run() {
             app.manage(cfg_mgr);
             app.manage(PlanejamentoStore::new(dados_dir.clone()));
             app.manage(NotepadService::new());
-            app.manage(ZapService::new());
+            app.manage(ZapService::with_storage(dados_dir.clone()));
             app.manage(TiffService::new());
             app.manage(BolsinhasService::new());
             app.manage(CortadorService::new());
@@ -171,10 +171,18 @@ pub fn run() {
             commands::whatsapp::whatsapp_save_config,
             commands::whatsapp::whatsapp_status,
             commands::whatsapp::whatsapp_historico,
+            commands::whatsapp::whatsapp_listar_chats,
+            commands::whatsapp::whatsapp_marcar_lido,
+            commands::whatsapp::whatsapp_alternar_fixado,
+            commands::whatsapp::whatsapp_iniciar_conversa,
             commands::whatsapp::whatsapp_limpar,
             commands::whatsapp::whatsapp_iniciar,
             commands::whatsapp::whatsapp_parar,
             commands::whatsapp::whatsapp_injetar_teste,
+            commands::whatsapp::whatsapp_testar_api,
+            commands::whatsapp::whatsapp_sincronizar_grupos,
+            commands::whatsapp::whatsapp_enviar_texto,
+            commands::whatsapp::whatsapp_enviar_midia,
             commands::consumo::consumo_analisar,
             commands::consumo::consumo_get_pasta,
             commands::consumo::consumo_get_config,
