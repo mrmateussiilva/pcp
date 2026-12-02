@@ -63,6 +63,7 @@ import {
 import { ItemIcon, RaizIcon } from "../components/explorer/ExplorerIcons";
 import { ExplorerModals } from "../components/explorer/ExplorerModals";
 import { ExplorerTabBar } from "../components/explorer/ExplorerTabBar";
+import { SendWhatsappModal } from "../components/explorer/SendWhatsappModal";
 
 let tabSeq = 1;
 function novoTabId(): string {
@@ -140,6 +141,7 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
   const [modalRenomear, setModalRenomear] = useState<ExplorerItem | null>(null);
   const [renomearNome, setRenomearNome] = useState("");
   const [modalExcluir, setModalExcluir] = useState<ExplorerItem[] | null>(null);
+  const [modalEnviarZap, setModalEnviarZap] = useState<ExplorerItem | null>(null);
 
   // Modal de Corte Direto de Painéis no Explorer
   const [modalCortar, setModalCortar] = useState<ExplorerItem[] | null>(null);
@@ -2763,6 +2765,19 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
               >
                 Abrir no Explorer do SO
               </button>
+              {!ctxMenu.item.eh_pasta && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const it = ctxMenu.item!;
+                    setCtxMenu(null);
+                    setModalEnviarZap(it);
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 font-semibold cursor-pointer"
+                >
+                  Enviar no WhatsApp
+                </button>
+              )}
               {(paineisSelecionados.length > 0 || ehCortavel(ctxMenu.item)) && (
                 <>
                   <div className="my-1 border-t border-slate-100 dark:border-zinc-800" />
@@ -2957,6 +2972,12 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
         setImgReferenciaPreview={setImgReferenciaPreview}
         buscandoImagem={buscandoImagem}
         executarBuscaPorImagem={executarBuscaPorImagem}
+      />
+      <SendWhatsappModal
+        item={modalEnviarZap}
+        onClose={() => setModalEnviarZap(null)}
+        onSucesso={(nomeChat) => mostrarToast("ok", `Arquivo enviado no WhatsApp para ${nomeChat}`)}
+        onErro={(msg) => mostrarToast("erro", msg)}
       />
     </div>
   );

@@ -1,6 +1,11 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import {
+  isPermissionGranted,
+  requestPermission,
+  sendNotification,
+} from "@tauri-apps/plugin-notification";
 import {
   BarChart3,
   CalendarClock,
@@ -89,6 +94,11 @@ function AppContent() {
     return localStorage.getItem("pcp-sidebar") === "collapsed";
   });
   const [statusMap, setStatusMap] = useState<Partial<Record<ModuloId, StatusInfo>>>({});
+  const [zapNaoLidas, setZapNaoLidas] = useState<number>(0);
+  const atualRef = useRef<ModuloId | "about">("inicio");
+  useEffect(() => {
+    atualRef.current = atual;
+  }, [atual]);
   const [driveBase, setDriveBase] = useState<string>("Z:\\");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -172,6 +182,9 @@ function AppContent() {
         consumo: st.monitorando ? { text: "OBSERVANDO", cor: "green" } : undefined,
       }));
     });
+    invoke<{ nao_lidas: number }[]>("whatsapp_listar_chats")
+      .then((lista) => setZapNaoLidas(lista.reduce((acc, c) => acc + (c.nao_lidas || 0), 0)))
+      .catch(() => {});
 
     const unNote = listen<{ rodando: boolean }>("notepad-estado", (e) => {
       setStatusMap((prev) => ({
@@ -252,6 +265,28 @@ function AppContent() {
         }));
       }
     );
+    const unZapChats = listen<{ nao_lidas: number }[]>("whatsapp-chats", (e) => {
+      setZapNaoLidas(e.payload.reduce((acc, c) => acc + (c.nao_lidas || 0), 0));
+    });
+    const unZapMsg = listen<{ grupo: string; autor: string; texto: string; from_me?: boolean }>(
+      "whatsapp-mensagem",
+      async (e) => {
+        const m = e.payload;
+        if (m.from_me || atualRef.current === "whatsapp") return;
+        try {
+          let ok = await isPermissionGranted();
+          if (!ok) ok = (await requestPermission()) === "granted";
+          if (ok) {
+            sendNotification({
+              title: `WhatsApp • ${m.grupo}`,
+              body: m.autor && m.autor !== m.grupo ? `${m.autor}: ${m.texto}` : m.texto,
+            });
+          }
+        } catch {
+          /* notificação opcional */
+        }
+      }
+    );
 
     return () => {
       unNote.then((fn) => fn());
@@ -262,6 +297,8 @@ function AppContent() {
       unShopee.then((fn) => fn());
       unCal.then((fn) => fn());
       unConsumo.then((fn) => fn());
+      unZapChats.then((fn) => fn());
+      unZapMsg.then((fn) => fn());
     };
   }, []);
 
@@ -490,14 +527,25 @@ function AppContent() {
                                 {!sidebarCollapsed && <span className="truncate">{m.nome}</span>}
                               </span>
                               {sidebarCollapsed ? (
-                                st && (
-                                  <span
-                                    className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${st.cor === "amber" ? "bg-amber-500" : "bg-emerald-500"
-                                      } animate-pulse`}
-                                  />
+                                m.id === "whatsapp" && zapNaoLidas > 0 ? (
+                                  <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-emerald-600 text-white font-mono text-[8px] font-bold flex items-center justify-center tabular-nums">
+                                    {zapNaoLidas > 9 ? "9+" : zapNaoLidas}
+                                  </span>
+                                ) : (
+                                  st && (
+                                    <span
+                                      className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${st.cor === "amber" ? "bg-amber-500" : "bg-emerald-500"
+                                        } animate-pulse`}
+                                    />
+                                  )
                                 )
                               ) : (
                                 <div className="flex items-center gap-1.5 shrink-0 ml-1">
+                                  {m.id === "whatsapp" && zapNaoLidas > 0 && (
+                                    <span className="px-1.5 py-0.2 rounded bg-emerald-600 text-white font-mono text-[9px] font-bold tabular-nums">
+                                      {zapNaoLidas > 99 ? "99+" : zapNaoLidas}
+                                    </span>
+                                  )}
                                   {st && (
                                     <span
                                       className={`w-1.5 h-1.5 rounded-full ${st.cor === "amber" ? "bg-amber-500" : "bg-emerald-500"
