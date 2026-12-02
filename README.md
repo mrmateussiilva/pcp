@@ -8,27 +8,35 @@ Aplicação desktop multiplataforma (**Windows** em produção e **Linux** em de
 
 ```text
 pcp-tauri/
-├── src/                        # Frontend (React 19 + TypeScript + Tailwind CSS v4)
-│   ├── components/ui.tsx       # Primitivas industriais (PageHeader, SurfaceCard, StatusBadge, StatCard, TerminalLog)
-│   ├── modules/registry.ts     # Registro de módulos, códigos técnicos (RIP-01, CUT-03...), bancadas e atalhos
-│   ├── pages/                  # Telas técnicas por módulo + Command Center (HomePage)
-│   └── App.tsx                 # Sidebar densa, status bar de telemetria, atalhos (Ctrl+0..7) e tema Claro/Escuro
+├── src/                        # Frontend (React 19 + TypeScript + Tailwind CSS v4 + React.lazy)
+│   ├── components/
+│   │   ├── ui.tsx              # Primitivas industriais (PageHeader, SurfaceCard, StatusBadge, StatCard, TerminalLog)
+│   │   ├── explorer/           # Subcomponentes, ícones, modais e tipos do Explorer (EXP-02)
+│   │   └── planejamento/       # Subcomponentes, prévia SVG de encaixe, cadastros e tipos do Planejamento (PLN-07)
+│   ├── modules/registry.ts     # Registro de módulos, códigos técnicos (DIR-01, EXP-02, RIP-01, PLN-07...), bancadas e atalhos
+│   ├── pages/                  # Telas técnicas por módulo (carregadas sob demanda via React.lazy) + HomePage
+│   └── App.tsx                 # Sidebar recolhível, status bar de telemetria, atalhos (Ctrl+0..9) e tema Claro/Escuro
 │
 └── src-tauri/                  # Backend Nativo (Rust + Tauri v2)
-    ├── assets/notepad.html     # Interface web servida na rede local pelo Notepad
+    ├── assets/                 # Interfaces web servidas na rede local (notepad.html, calandragem.html)
     └── src/
-        ├── lib.rs              # Setup de estado, auto-inicialização e registro de comandos
+        ├── lib.rs              # Setup de estado, instância única, updater, auto-inicialização e registro de comandos
         ├── commands/           # Ponte IPC fina (#[tauri::command]) por módulo
         └── core/               # Lógica de negócio pura e pipelines de alta performance
             ├── config.rs       # config.json atômico (.tmp -> rename) + pasta_do_dia()
             ├── global_log.rs   # Log global TSV (processados_global.tsv) com fingerprint (size + mtime)
             ├── imaging.rs      # TIFF single-open, DPI/ICC, resize SIMD, rotação paralela tiled 64×64 e BufWriter 8MB
             ├── pastas.rs       # Criação da estrutura de pastas do dia e totens
+            ├── explorer.rs     # Gerenciador de arquivos nativo, miniaturas com cache persistente em SSD e inspeção RIP
+            ├── explorer_watcher.rs # Sentinela reativa (notify) de novos arquivos salvos na pasta
+            ├── explorer_search.rs  # Busca reversa por imagem (dHash 64-bit + grade RGB 4×4)
+            ├── planejamento.rs # Planejamento de produção: encaixe L×A/corrido, impressoras, tecidos e envio p/ Calandragem
             ├── consumo.rs      # Leitura paralela de cabeçalhos TIFF, cálculo linear e watcher reativo
             ├── tiff_proc.rs    # Monitoramento reativo (notify) e tratamento zero-copy de TIFFs
             ├── bolsinhas.rs    # Geração paralela de JPEGs 10% e varredura O(N) de duplicadas com Rayon
             ├── cortador.rs     # Cortador de painéis (Automático e Medidas) zero-copy + rotação paralela
-            ├── shopee.rs       # Fichas Shopee (WinRT PDF no Windows / pdftoppm no Linux) + regex em cache
+            ├── shopee.rs       # Fichas Shopee (WinRT PDF no Windows / pdftoppm no Linux) + pareamento DP monotônico
+            ├── calandragem_srv.rs # Servidor Axum (:8767) integrado à fila de calandragem
             ├── notepad_srv.rs  # Servidor Axum (HTTP + WebSocket) com portas configuráveis
             └── zap_srv.rs      # Webhook Axum para Evolution Go (/webhook) com porta configurável
 ```
@@ -41,15 +49,17 @@ A tela inicial (Command Center) organiza os módulos em bancadas técnicas com c
 
 | Bancada | Código | Módulo | Descrição |
 |---|---|---|---|
-| **Dia a Dia** | `PRE-00` | **Pastas do Dia** | Cria a estrutura `DD MM AAAA` (`BOLSINHAS/PARA FAZER`, `PAINEL_CUT`, `CONF`, `APS`, `TEX`, totens) no drive configurado. |
-| **Dia a Dia** | `NOTE-01` | **Notepad** | Servidor `axum` embutido (HTTP + WebSocket com portas configuráveis, padrão `8766`/`8765`), persistência atômica e editor colaborativo em tempo real. |
-| **Dia a Dia** | `WPP-02` | **WhatsApp** | Servidor `axum` (`/webhook`) com porta configurável (padrão `5050`), validação de `instanceToken`, filtro por grupo e busca ao vivo. |
+| **Dia a Dia** | `DIR-01` | **Pastas do Dia** | Cria a estrutura `DD MM AAAA` (`BOLSINHAS/PARA FAZER`, `PAINEL_CUT`, `CONF`, `APS`, `TEX`, totens) no drive configurado. |
+| **Dia a Dia** | `EXP-02` | **Explorer** | Gerenciador de arquivos estilo Windows Explorer com acesso rápido, miniaturas em cache SSD, inspeção RIP, sentinela de novos arquivos, busca reversa por imagem e corte direto de painéis. |
 | **Produção** | `RIP-01` | **TIFF Processor** | Monitora pasta de entrada com reação <10ms, rotaciona 90° em paralelo, aplica borda 1 px in-place, padding inferior 1 cm, nome do cliente, preserva DPI/ICC e registra no `processados_global.tsv`. |
-| **Produção** | `BAGS-02` | **Bolsinhas** | Monitora `PARA FAZER` gerando JPEGs reduzidos (10%) em paralelo, compara miniaturas (`_miniaturas`) e executa varredura O(N) de artes duplicadas. |
-| **Produção** | `CUT-03` | **Cortador de Painéis** | Modos **Automático** (fatiamento uniforme em paralelo, paleta de 20 cores, extração de cidade + overrides) e **Medidas personalizadas**, com gabarito e numeração. |
-| **Produção** | `CALC-05` | **Consumo / Avarias** | Lê apenas cabeçalhos TIFF em paralelo (`rayon`), calcula consumo linear (160 cm mídia / 150 cm útil / 155 cm emenda) e exibe telemetria por categoria e tecido. |
-| **Produção** | `CAL-06` | **Calandragem** | Controle operacional de calandragem e acompanhamento de produção. |
-| **Expedição** | `LOG-04` | **Fichas Shopee** | Montagem automática de fichas de pedido combinando PDF (WinRT no Windows / `pdftoppm` no Linux) e fotos dos produtos. |
+| **Produção** | `IMG-02` | **Bolsinhas** | Monitora `PARA FAZER` gerando JPEGs reduzidos (10%) em paralelo, compara miniaturas (`_miniaturas`) e executa varredura O(N) de artes duplicadas. |
+| **Produção** | `CUT-03` | **Cortador de Painéis** | Modos **Automático** (fatiamento uniforme em paralelo, paleta de 20 cores, extração de cidade + overrides) e **Medidas personalizadas**, com gabarito, seleção individual de arquivos e numeração. |
+| **Produção** | `MET-04` | **Consumo / Avarias** | Lê apenas cabeçalhos TIFF em paralelo (`rayon`), calcula consumo linear (160 cm mídia / 150 cm útil / 155 cm emenda) e exibe telemetria por categoria e tecido. |
+| **Produção** | `DOC-05` | **Fichas Shopee** | Montagem automática de fichas de pedido combinando PDF (WinRT no Windows / `pdftoppm` no Linux) e fotos do WhatsApp com pareamento monotônico DP. |
+| **Produção** | `PLN-07` | **Planejamento** | Organização de produções por peças (`L×A`) ou metros corridos, cadastros de impressoras/tecidos, prévia SVG de encaixe no rolo e envio direto para a fila de Calandragem. |
+| **Produção** | `SRV-01` | **Calandragem** | Servidor HTTP embutido (`:8767`) com interface industrial SVG integrada à fila de calandragem e sincronização WebSocket. |
+| **Comunicação** | `SRV-02` | **Notepad Colaborativo** | Servidor `axum` embutido (HTTP + WebSocket com portas configuráveis, padrão `8766`/`8765`), persistência atômica e editor colaborativo em tempo real. |
+| **Comunicação** | `SRV-03` | **WhatsApp Live Hook** | Servidor `axum` (`/webhook`) com porta configurável (padrão `5050`), validação de `instanceToken`, filtro por grupo e busca ao vivo. |
 
 ---
 

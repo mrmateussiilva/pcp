@@ -28,17 +28,22 @@ pcp-tauri/
 │   ├── components/
 │   │   ├── ui.tsx              # Primitivas industriais (PageHeader, SurfaceCard, StatusBadge, StatCard, TerminalLog)
 │   │   ├── CommandPalette.tsx  # Paleta de comandos industrial (Ctrl+K / Ctrl+P)
-│   │   └── ShortcutsModal.tsx  # Mapa de atalhos globais e da tela ativa (F1 / Ctrl+/ / ?)
-│   ├── hooks/useShortcuts.tsx  # Contexto e hook usePageShortcuts para operação 100% teclado
-│   ├── modules/registry.ts     # Metadados, códigos técnicos (RIP-01, CUT-03...), bancadas e atalhos
-│   ├── pages/*.tsx             # Telas técnicas (uma por módulo + HomePage Command Center)
+│   │   ├── ShortcutsModal.tsx  # Mapa de atalhos globais e da tela ativa (F1 / Ctrl+/ / ?)
+│   │   ├── UpdateModal.tsx     # Gerenciador de atualizações in-app (UPD-00 / Alt+U)
+│   │   ├── explorer/           # Tipos, ícones e modais extraídos do Explorer (EXP-02)
+│   │   └── planejamento/       # Tipos, prévia SVG e abas de cadastro extraídas do Planejamento (PLN-07)
+│   ├── hooks/
+│   │   ├── useShortcuts.tsx    # Contexto e hook usePageShortcuts para operação 100% teclado
+│   │   └── useUpdater.tsx      # Checagem automática e instalação via tauri-plugin-updater
+│   ├── modules/registry.ts     # Metadados, códigos técnicos (DIR-01, EXP-02, RIP-01, PLN-07...), bancadas e atalhos
+│   ├── pages/*.tsx             # Telas técnicas (carregadas via React.lazy + Suspense) + HomePage Command Center
 │   └── App.tsx                 # Sidebar recolhível (224px/54px, Ctrl+B), status bar, tema (Alt+T) e atalhos globais
 └── src-tauri/
-    ├── assets/notepad.html     # HTML servido na rede pelo Notepad (__WS_PORT__ injetado em runtime)
+    ├── assets/                 # HTML servido na rede local (notepad.html, calandragem.html)
     └── src/
         ├── lib.rs              # Registro de plugins, estado global (State), auto-start e commands
         ├── commands/*.rs       # Camada fina IPC (#[tauri::command]) — valida entrada e delega para core/
-        └── core/*.rs           # Lógica de negócio pura, sem acoplamento com UI
+        └── core/*.rs           # Lógica de negócio pura, sem acoplamento com UI (inclui explorer*, planejamento, etc.)
 ```
 
 ### Regras do Projeto
@@ -60,7 +65,8 @@ pcp-tauri/
 6. **Identidade Visual & Padrões de UI (Workstation Industrial / RIP):**
    - **Proibido estética genérica de SaaS/IA ("estilo Lovable"):** não use cards `rounded-2xl` pastel, arco-íris de cores, degradês decorativos ou emojis em KPIs/títulos de cards.
    - **Alta densidade técnica:** use `font-mono` e `tabular-nums` para medidas, dimensões, DPI, contadores, portas e timestamps.
-   - **Identificadores padronizados:** todo módulo deve possuir código técnico (`PRE-00`, `RIP-01`, `BAGS-02`, `CUT-03`, `LOG-04`, `CALC-05`, `CAL-06`, `NOTE-01`, `WPP-02`) e badge de modo (`WATCHER`, `BATCH`, `CALC`, `SERVICE`) registrados em `src/modules/registry.ts`.
+   - **Identificadores padronizados:** todo módulo deve possuir código técnico (`DIR-01`, `EXP-02`, `RIP-01`, `IMG-02`, `CUT-03`, `MET-04`, `DOC-05`, `PLN-07`, `SRV-01`, `SRV-02`, `SRV-03`) e badge de modo (`WATCHER`, `BATCH`, `CALC`, `SERVICE`) registrados em `src/modules/registry.ts`.
+   - **Code-splitting e modularização:** telas secundárias em `src/App.tsx` devem ser carregadas via `React.lazy` + `<Suspense>` para manter o bundle inicial leve; módulos grandes devem extrair tipos, subcomponentes e modais em `src/components/<modulo>/`.
    - **Modo Claro é o padrão** (`slate-50` / `white`), com suporte a **Modo Escuro** técnico via classes `dark:...` controladas por `.dark` no `<html>`.
    - Reaproveite sempre as primitivas de `src/components/ui.tsx` (`PageHeader`, `SurfaceCard`, `StatusBadge`, `StatCard`, `TerminalLog`).
    - **Operação Keyboard-First obrigatória:** toda tela nova ou editada deve registrar suas ações principais via `usePageShortcuts` (`src/hooks/useShortcuts.tsx`) seguindo o padrão `Ctrl+Enter` (ação principal), `Ctrl+O` (selecionar pasta/arquivo), `Ctrl+R` (atualizar/executar), `Ctrl+L` (limpar logs), `Ctrl+F` (focar busca) e `Alt+1/2` (sub-abas). Mantenha todos os controles interativos navegáveis por `Tab` com `:focus-visible` nítido.
