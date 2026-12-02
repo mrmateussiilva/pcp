@@ -18,6 +18,9 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .register_uri_scheme_protocol("pcpthumb", |_ctx, req| {
+            core::explorer::servir_miniatura_protocolo(req)
+        })
         // Deve ser o primeiro plugin: impede uma 2ª instância (que disputaria
         // portas do Notepad/WhatsApp/Calandragem e os watchers de pasta) e
         // traz a janela existente para frente.
@@ -57,6 +60,11 @@ pub fn run() {
                 }
             }
             app.manage(consumo_srv);
+
+            // Poda assíncrona do cache de miniaturas do Explorer em SSD (>3000 arquivos)
+            std::thread::spawn(|| {
+                core::explorer::podar_cache_disco_se_necessario();
+            });
 
             if cfg_inicial.criar_ao_abrir {
                 let cfg_clone = cfg_inicial.clone();
@@ -229,6 +237,8 @@ pub fn run() {
             commands::explorer::explorer_copiar_ou_mover,
             commands::explorer::explorer_revelar_no_sistema,
             commands::explorer::explorer_inspecionar_imagem,
+            commands::explorer::explorer_set_geracao,
+            commands::explorer::explorer_carregar_cache_lote,
             commands::explorer::explorer_iniciar_monitoramento,
             commands::explorer::explorer_parar_monitoramento,
             commands::explorer::explorer_pasta_monitorada,

@@ -1,7 +1,9 @@
 use crate::core::config::{pasta_do_dia, ConfigManager};
 use crate::core::explorer::{
-    self, ExplorerConfig, ExplorerListagem, ExplorerRaiz, ImagemPreviewInfo, OperacaoResultado,
+    self, CacheLoteQuery, ExplorerConfig, ExplorerListagem, ExplorerRaiz, ImagemPreviewInfo,
+    OperacaoResultado,
 };
+use std::collections::HashMap;
 use tauri::State;
 
 #[tauri::command]
@@ -90,10 +92,31 @@ pub async fn explorer_revelar_no_sistema(caminho: String) -> Result<(), String> 
 }
 
 #[tauri::command]
-pub async fn explorer_inspecionar_imagem(caminho: String) -> Result<ImagemPreviewInfo, String> {
-    tokio::task::spawn_blocking(move || explorer::inspecionar_imagem(&caminho))
+pub async fn explorer_inspecionar_imagem(
+    caminho: String,
+    geracao: Option<u64>,
+    tamanho_bytes: Option<u64>,
+    modificado_ms: Option<i64>,
+) -> Result<ImagemPreviewInfo, String> {
+    tokio::task::spawn_blocking(move || {
+        explorer::inspecionar_imagem_com_geracao(&caminho, geracao, tamanho_bytes, modificado_ms)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn explorer_set_geracao(geracao: u64) {
+    explorer::set_geracao_navegacao(geracao);
+}
+
+#[tauri::command]
+pub async fn explorer_carregar_cache_lote(
+    itens: Vec<CacheLoteQuery>,
+) -> Result<HashMap<String, ImagemPreviewInfo>, String> {
+    tokio::task::spawn_blocking(move || explorer::carregar_cache_lote(&itens))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -132,16 +155,14 @@ pub async fn explorer_buscar_por_imagem(
         let mut resultados = Vec::new();
 
         for caminho in caminhos {
-            // Tenta obter via inspecionar_imagem (que já usa cache no SSD local)
-            let img_alvo_res = explorer::inspecionar_imagem(&caminho);
-            if let Ok(info) = img_alvo_res {
-                if let Some(ref data_url) = info.miniatura_data_url {
-                    if let Ok(thumb_img) = carregar_imagem_referencia(data_url) {
-                        if let Some(thumb_fp) = extrair_fingerprint(&thumb_img) {
-                            let score = calcular_similaridade(&ref_fp, &thumb_fp);
-                            resultados.push(SimilaridadeResultado { caminho, score });
-                            continue;
-                        }
+            // Garante geração no cache SSD e lê os bytes JPEG direto do SSD (sem passar por base64)
+            let _ = explorer::inspecionar_imagem(&caminho);
+            if let Some(jpg_bytes) = explorer::ler_bytes_miniatura_cache(&caminho) {
+                if let Ok(thumb_img) = image::load_from_memory(&jpg_bytes) {
+                    if let Some(thumb_fp) = extrair_fingerprint(&thumb_img) {
+                        let score = calcular_similaridade(&ref_fp, &thumb_fp);
+                        resultados.push(SimilaridadeResultado { caminho, score });
+                        continue;
                     }
                 }
             }
