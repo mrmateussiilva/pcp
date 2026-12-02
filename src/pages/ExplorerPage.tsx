@@ -45,6 +45,7 @@ import {
   ExplorerItem,
   ExplorerListagem,
   ExplorerRaiz,
+  ExplorerTab,
   IMAGE_EXTS,
   ImagemPreviewInfo,
   NovoArquivoEvento,
@@ -61,6 +62,12 @@ import {
 } from "../components/explorer/types";
 import { ItemIcon, RaizIcon } from "../components/explorer/ExplorerIcons";
 import { ExplorerModals } from "../components/explorer/ExplorerModals";
+import { ExplorerTabBar } from "../components/explorer/ExplorerTabBar";
+
+let tabSeq = 1;
+function novoTabId(): string {
+  return `exp-tab-${Date.now().toString(36)}-${tabSeq++}`;
+}
 
 export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => void }) {
   const [config, setConfig] = useState<ExplorerConfig>({
@@ -79,11 +86,25 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
   // Cache de miniaturas e metadados RIP por caminho
   const [thumbMap, setThumbMap] = useState<Record<string, ImagemPreviewInfo>>({});
   const thumbMapRef = useRef<Record<string, ImagemPreviewInfo>>({});
+  const geracaoRef = useRef<number>(0);
+  const visiblePathsRef = useRef<Set<string>>(new Set());
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     thumbMapRef.current = thumbMap;
   }, [thumbMap]);
 
-  // Histórico de navegação (Voltar / Avançar)
+  // Histórico de navegação (Voltar / Avançar) + Multi-abas estilo Windows 11
+  const [abas, setAbas] = useState<ExplorerTab[]>([]);
+  const [abaAtivaId, setAbaAtivaId] = useState<string>("");
+  const abasRef = useRef<ExplorerTab[]>([]);
+  const abaAtivaIdRef = useRef<string>("");
+  useEffect(() => {
+    abasRef.current = abas;
+  }, [abas]);
+  useEffect(() => {
+    abaAtivaIdRef.current = abaAtivaId;
+  }, [abaAtivaId]);
+
   const [historico, setHistorico] = useState<string[]>([]);
   const [histIdx, setHistIdx] = useState(-1);
 
@@ -170,32 +191,69 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
   }, []);
 
   const carregarDiretorio = useCallback(
-    async (caminho: string, opts?: { pushHistory?: boolean; mostrarOcultos?: boolean }) => {
+    async (
+      caminho: string,
+      opts?: { pushHistory?: boolean; mostrarOcultos?: boolean; tabId?: string }
+    ) => {
       const pushHistory = opts?.pushHistory ?? true;
       const ocultarFlag = opts?.mostrarOcultos ?? config.mostrar_ocultos;
-      setCarregando(true);
-      setErro(null);
+      const targetTabId = opts?.tabId ?? abaAtivaIdRef.current;
+      const ehAbaAtiva = !targetTabId || targetTabId === abaAtivaIdRef.current;
+
+      if (ehAbaAtiva) {
+        setCarregando(true);
+        setErro(null);
+      }
       try {
         const res = await invoke<ExplorerListagem>("explorer_listar_dir", {
           caminho,
           mostrarOcultos: ocultarFlag,
         });
-        setListagem(res);
-        setSelecionados([]);
-        setUltimoAnchor(null);
-        setBusca("");
-        setEditandoEndereco(false);
+
+        // Calcula novo histórico da aba alvo
+        const abaAlvo = abasRef.current.find((t) => t.id === targetTabId);
+        let novoHist = abaAlvo ? abaAlvo.historico : historico;
+        let novoIdx = abaAlvo ? abaAlvo.histIdx : histIdx;
 
         if (pushHistory) {
-          setHistorico((prev) => {
-            const cortado = prev.slice(0, histIdx + 1);
-            if (cortado[cortado.length - 1] === res.caminho) {
-              return cortado;
-            }
-            const novo = [...cortado, res.caminho];
-            setHistIdx(novo.length - 1);
-            return novo;
-          });
+          const cortado = novoHist.slice(0, novoIdx + 1);
+          if (cortado[cortado.length - 1] !== res.caminho) {
+            novoHist = [...cortado, res.caminho];
+            novoIdx = novoHist.length - 1;
+          } else {
+            novoHist = cortado;
+            novoIdx = cortado.length - 1;
+          }
+        }
+
+        const titulo = nomeDaPasta(res.caminho);
+
+        if (targetTabId) {
+          setAbas((prev) =>
+            prev.map((t) =>
+              t.id === targetTabId
+                ? {
+                    ...t,
+                    titulo,
+                    caminho: res.caminho,
+                    listagem: res,
+                    historico: novoHist,
+                    histIdx: novoIdx,
+                    busca: "",
+                  }
+                : t
+            )
+          );
+        }
+
+        if (!targetTabId || targetTabId === abaAtivaIdRef.current) {
+          setListagem(res);
+          setHistorico(novoHist);
+          setHistIdx(novoIdx);
+          setSelecionados([]);
+          setUltimoAnchor(null);
+          setBusca("");
+          setEditandoEndereco(false);
         }
 
         setConfig((prev) => {
@@ -205,12 +263,120 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
           return atualizado;
         });
       } catch (e) {
-        setErro(String(e));
+        if (!targetTabId || targetTabId === abaAtivaIdRef.current) {
+          setErro(String(e));
+        }
       } finally {
-        setCarregando(false);
+        if (!targetTabId || targetTabId === abaAtivaIdRef.current) {
+          setCarregando(false);
+        }
       }
     },
-    [config.mostrar_ocultos, histIdx]
+    [config.mostrar_ocultos, historico, histIdx]
+  );
+
+  const selecionarAba = useCallback(
+    (id: string) => {
+      if (id === abaAtivaIdRef.current) return;
+      // Salva busca atual da aba que está saindo
+      const saindoId = abaAtivaIdRef.current;
+      if (saindoId) {
+        setAbas((prev) => prev.map((t) => (t.id === saindoId ? { ...t, busca } : t)));
+      }
+      const destino = abasRef.current.find((t) => t.id === id);
+      if (!destino) return;
+
+      abaAtivaIdRef.current = id;
+      setAbaAtivaId(id);
+      setErro(null);
+      setEditandoEndereco(false);
+      setSelecionados([]);
+      setUltimoAnchor(null);
+      setScoresSimilaridade(null);
+      setHistorico(destino.historico);
+      setHistIdx(destino.histIdx);
+      setBusca(destino.busca);
+
+      if (destino.listagem) {
+        setListagem(destino.listagem);
+      } else if (destino.caminho) {
+        carregarDiretorio(destino.caminho, { pushHistory: false, tabId: id });
+      }
+    },
+    [busca, carregarDiretorio]
+  );
+
+  const abrirEmNovaAba = useCallback(
+    (caminhoAlvo?: string) => {
+      const alvo =
+        caminhoAlvo ??
+        listagem?.caminho ??
+        raizes.find((r) => r.existe)?.caminho;
+      if (!alvo) return;
+
+      // Salva busca da aba atual antes de trocar
+      const atualId = abaAtivaIdRef.current;
+      const novaId = novoTabId();
+      const novaAba: ExplorerTab = {
+        id: novaId,
+        titulo: nomeDaPasta(alvo),
+        caminho: alvo,
+        historico: [alvo],
+        histIdx: 0,
+        busca: "",
+        listagem: null,
+      };
+
+      setAbas((prev) => [
+        ...prev.map((t) => (t.id === atualId ? { ...t, busca } : t)),
+        novaAba,
+      ]);
+      abaAtivaIdRef.current = novaId;
+      setAbaAtivaId(novaId);
+      setSelecionados([]);
+      setUltimoAnchor(null);
+      setScoresSimilaridade(null);
+      setBusca("");
+      setHistorico([alvo]);
+      setHistIdx(0);
+
+      carregarDiretorio(alvo, { pushHistory: false, tabId: novaId });
+    },
+    [listagem, raizes, busca, carregarDiretorio]
+  );
+
+  const fecharAba = useCallback(
+    (id: string) => {
+      const lista = abasRef.current;
+      if (lista.length <= 1) return;
+      const idx = lista.findIndex((t) => t.id === id);
+      if (idx < 0) return;
+
+      const restantes = lista.filter((t) => t.id !== id);
+      setAbas(restantes);
+
+      if (id === abaAtivaIdRef.current) {
+        const proxima = restantes[Math.max(0, idx - 1)] ?? restantes[0];
+        if (proxima) {
+          abaAtivaIdRef.current = proxima.id;
+          setAbaAtivaId(proxima.id);
+          setErro(null);
+          setEditandoEndereco(false);
+          setSelecionados([]);
+          setUltimoAnchor(null);
+          setScoresSimilaridade(null);
+          setHistorico(proxima.historico);
+          setHistIdx(proxima.histIdx);
+          setBusca(proxima.busca);
+          if (proxima.listagem) {
+            setListagem(proxima.listagem);
+          } else if (proxima.caminho) {
+            carregarDiretorio(proxima.caminho, { pushHistory: false, tabId: proxima.id });
+          }
+        }
+      }
+    },
+    [carregarDiretorio]
   );
 
   // Inicialização: carrega config + raízes + abre pasta inicial válida
@@ -247,6 +413,19 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
               mostrarOcultos: cfgNorm.mostrar_ocultos,
             });
             if (!ativo) return;
+            const idInicial = novoTabId();
+            const tabInicial: ExplorerTab = {
+              id: idInicial,
+              titulo: nomeDaPasta(res.caminho),
+              caminho: res.caminho,
+              historico: [res.caminho],
+              histIdx: 0,
+              busca: "",
+              listagem: res,
+            };
+            abaAtivaIdRef.current = idInicial;
+            setAbaAtivaId(idInicial);
+            setAbas([tabInicial]);
             setListagem(res);
             setHistorico([res.caminho]);
             setHistIdx(0);
@@ -436,17 +615,47 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
 
   const itemUnico = itensSelecionadosObj.length === 1 ? itensSelecionadosObj[0] : null;
 
-  // Fila concorrente controlada com BATCHING de atualizações para evitar re-renders excessivos
-  // e podar o cache de memória da WebView quando ultrapassar 350 itens
+  // Observador de viewport (IntersectionObserver) para priorizar miniaturas visíveis na tela
   useEffect(() => {
-    const imagensParaCarregar = itensVisiveis.filter(
+    const root = scrollContainerRef.current;
+    if (!root) return;
+
+    visiblePathsRef.current.clear();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const path = (entry.target as HTMLElement).dataset.thumbPath;
+          if (!path) continue;
+          if (entry.isIntersecting) {
+            visiblePathsRef.current.add(path);
+          } else {
+            visiblePathsRef.current.delete(path);
+          }
+        }
+      },
+      { root, rootMargin: "350px 0px" }
+    );
+
+    const nodes = root.querySelectorAll<HTMLElement>("[data-thumb-path]");
+    nodes.forEach((el) => observer.observe(el));
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [itensVisiveis, config.modo_visao]);
+
+  // Carregamento turbo em 2 fases:
+  // Fase 1: 1 chamada batch (explorer_carregar_cache_lote) busca todo o cache RAM + SSD local em <15ms (ZERO I/O na rede)
+  // Fase 2: 4 workers concorrentes priorizando itens visíveis no viewport + cancelamento por geração ao trocar de pasta
+  useEffect(() => {
+    const imagensDaPasta = itensVisiveis.filter(
       (it) => !it.eh_pasta && IMAGE_EXTS.has(it.extensao) && !thumbMapRef.current[it.caminho]
     );
-    if (imagensParaCarregar.length === 0) return;
+    if (imagensDaPasta.length === 0) return;
 
     let cancelado = false;
-    let cursor = 0;
-    const CONCORRENCIA = 2;
+    const geracao = ++geracaoRef.current;
+    invoke("explorer_set_geracao", { geracao }).catch(() => {});
 
     let pendingBatch: Record<string, ImagemPreviewInfo> = {};
     let batchTimer: number | null = null;
@@ -457,11 +666,11 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
       pendingBatch = {};
       setThumbMap((prev) => {
         let atual = { ...prev, ...snapshot };
-        // Poda preventiva: se o cache de miniaturas na RAM do WebView ultrapassar 350 itens, poda os mais antigos
+        // Poda preventiva: se o cache de miniaturas na RAM do WebView ultrapassar 450 itens, poda os mais antigos
         const chaves = Object.keys(atual);
-        if (chaves.length > 350) {
+        if (chaves.length > 450) {
           const podado: Record<string, ImagemPreviewInfo> = {};
-          const manter = chaves.slice(chaves.length - 200);
+          const manter = chaves.slice(chaves.length - 280);
           for (const k of manter) {
             podado[k] = atual[k];
           }
@@ -471,44 +680,90 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
       });
     };
 
-    const worker = async () => {
-      while (!cancelado) {
-        const idx = cursor++;
-        if (idx >= imagensParaCarregar.length) break;
-        const alvo = imagensParaCarregar[idx];
-        if (thumbMapRef.current[alvo.caminho]) continue;
-        try {
-          const info = await invoke<ImagemPreviewInfo>("explorer_inspecionar_imagem", {
-            caminho: alvo.caminho,
-          });
-          if (cancelado) break;
-          thumbMapRef.current[alvo.caminho] = info;
-          pendingBatch[alvo.caminho] = info;
-
-          if (Object.keys(pendingBatch).length >= 4) {
-            if (batchTimer) {
-              window.clearTimeout(batchTimer);
-              batchTimer = null;
-            }
-            flushBatch();
-          } else if (!batchTimer) {
-            batchTimer = window.setTimeout(() => {
-              batchTimer = null;
-              flushBatch();
-            }, 120);
+    const iniciar = async () => {
+      // Fase 1: Batch cache lookup instantâneo (RAM + SSD local em paralelo no Rust)
+      let faltantes = imagensDaPasta;
+      try {
+        const emCache = await invoke<Record<string, ImagemPreviewInfo>>("explorer_carregar_cache_lote", {
+          itens: imagensDaPasta.map((it) => ({
+            caminho: it.caminho,
+            tamanho_bytes: it.tamanho_bytes,
+            modificado_ms: it.modificado_ms,
+          })),
+        });
+        if (cancelado) return;
+        const chavesCache = Object.keys(emCache);
+        if (chavesCache.length > 0) {
+          for (const k of chavesCache) {
+            thumbMapRef.current[k] = emCache[k];
           }
-        } catch {
-          // ignora arquivo corrompido ou inacessível
+          setThumbMap((prev) => ({ ...prev, ...emCache }));
+          faltantes = imagensDaPasta.filter((it) => !emCache[it.caminho]);
         }
+      } catch {
+        // segue para fase 2 normalmente
       }
-      flushBatch();
+
+      if (cancelado || faltantes.length === 0) return;
+
+      // Fase 2: Fila dinâmica priorizando itens visíveis no viewport
+      const fila = [...faltantes];
+      const CONCORRENCIA = 4;
+
+      const pegarProximo = (): ExplorerItem | undefined => {
+        if (fila.length === 0) return undefined;
+        // Prioridade máxima: primeiro item da fila que está visível na tela agora
+        const visIdx = fila.findIndex((it) => visiblePathsRef.current.has(it.caminho));
+        if (visIdx >= 0) {
+          return fila.splice(visIdx, 1)[0];
+        }
+        // Fallback: próximo da ordem natural (pré-carregamento abaixo da dobra)
+        return fila.shift();
+      };
+
+      const worker = async () => {
+        while (!cancelado) {
+          const alvo = pegarProximo();
+          if (!alvo) break;
+          if (thumbMapRef.current[alvo.caminho]) continue;
+          try {
+            const info = await invoke<ImagemPreviewInfo>("explorer_inspecionar_imagem", {
+              caminho: alvo.caminho,
+              geracao,
+              tamanhoBytes: alvo.tamanho_bytes,
+              modificadoMs: alvo.modificado_ms,
+            });
+            if (cancelado) break;
+            thumbMapRef.current[alvo.caminho] = info;
+            pendingBatch[alvo.caminho] = info;
+
+            if (Object.keys(pendingBatch).length >= 3) {
+              if (batchTimer) {
+                window.clearTimeout(batchTimer);
+                batchTimer = null;
+              }
+              flushBatch();
+            } else if (!batchTimer) {
+              batchTimer = window.setTimeout(() => {
+                batchTimer = null;
+                flushBatch();
+              }, 60);
+            }
+          } catch {
+            // ignora arquivo corrompido, inacessível ou cancelado por troca de pasta
+          }
+        }
+        flushBatch();
+      };
+
+      const workers = Array.from(
+        { length: Math.min(CONCORRENCIA, fila.length) },
+        () => worker()
+      );
+      await Promise.all(workers);
     };
 
-    const workers = Array.from(
-      { length: Math.min(CONCORRENCIA, imagensParaCarregar.length) },
-      () => worker()
-    );
-    Promise.all(workers).catch(() => {});
+    iniciar().catch(() => {});
 
     return () => {
       cancelado = true;
@@ -580,14 +835,22 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
   const irVoltar = useCallback(() => {
     if (!podeVoltar) return;
     const novoIdx = histIdx - 1;
+    const idAtiva = abaAtivaIdRef.current;
     setHistIdx(novoIdx);
+    if (idAtiva) {
+      setAbas((prev) => prev.map((t) => (t.id === idAtiva ? { ...t, histIdx: novoIdx } : t)));
+    }
     carregarDiretorio(historico[novoIdx], { pushHistory: false });
   }, [podeVoltar, histIdx, historico, carregarDiretorio]);
 
   const irAvancar = useCallback(() => {
     if (!podeAvancar) return;
     const novoIdx = histIdx + 1;
+    const idAtiva = abaAtivaIdRef.current;
     setHistIdx(novoIdx);
+    if (idAtiva) {
+      setAbas((prev) => prev.map((t) => (t.id === idAtiva ? { ...t, histIdx: novoIdx } : t)));
+    }
     carregarDiretorio(historico[novoIdx], { pushHistory: false });
   }, [podeAvancar, histIdx, historico, carregarDiretorio]);
 
@@ -1060,6 +1323,32 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
   // Atalhos de teclado da tela via usePageShortcuts
   usePageShortcuts([
     {
+      id: "exp-newtab",
+      combo: "ctrl+t",
+      keys: "Ctrl+T",
+      label: "Abrir nova aba na pasta atual",
+      action: () => abrirEmNovaAba(),
+    },
+    {
+      id: "exp-closetab",
+      combo: "ctrl+w",
+      keys: "Ctrl+W",
+      label: "Fechar aba atual do Explorer",
+      action: () => {
+        if (abaAtivaIdRef.current) fecharAba(abaAtivaIdRef.current);
+      },
+    },
+    ...Array.from({ length: Math.min(9, abas.length) }, (_, idx) => ({
+      id: `exp-tab-${idx + 1}`,
+      combo: `alt+${idx + 1}`,
+      keys: `Alt+${idx + 1}`,
+      label: `Ir para aba ${idx + 1} (${abas[idx]?.titulo ?? ""})`,
+      action: () => {
+        const t = abas[idx];
+        if (t) selecionarAba(t.id);
+      },
+    })),
+    {
       id: "exp-refresh",
       combo: "ctrl+r",
       keys: "Ctrl+R",
@@ -1280,6 +1569,15 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
               </div>
             )
           }
+        />
+
+        {/* Barra de Abas estilo Windows 11 Explorer */}
+        <ExplorerTabBar
+          abas={abas}
+          abaAtivaId={abaAtivaId}
+          onSelecionar={selecionarAba}
+          onFechar={fecharAba}
+          onNovaAba={() => abrirEmNovaAba()}
         />
 
         {/* Barra de Navegação + Endereço (Breadcrumbs / Input) + Busca */}
@@ -1731,6 +2029,12 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
                     type="button"
                     disabled={!r.existe}
                     onClick={() => carregarDiretorio(r.caminho)}
+                    onAuxClick={(e) => {
+                      if (e.button === 1 && r.existe) {
+                        e.preventDefault();
+                        abrirEmNovaAba(r.caminho);
+                      }
+                    }}
                     className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs text-left cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                       ativo
                         ? "bg-slate-900 dark:bg-zinc-100 text-white dark:text-slate-900 font-semibold"
@@ -1761,6 +2065,12 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
                       <button
                         type="button"
                         onClick={() => carregarDiretorio(fav)}
+                        onAuxClick={(e) => {
+                          if (e.button === 1) {
+                            e.preventDefault();
+                            abrirEmNovaAba(fav);
+                          }
+                        }}
                         className={`flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5 rounded text-xs text-left cursor-pointer transition-colors ${
                           ativo
                             ? "bg-slate-900 dark:bg-zinc-100 text-white dark:text-slate-900 font-semibold"
@@ -1801,6 +2111,12 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
                       type="button"
                       disabled={!r.existe}
                       onClick={() => carregarDiretorio(r.caminho)}
+                      onAuxClick={(e) => {
+                        if (e.button === 1 && r.existe) {
+                          e.preventDefault();
+                          abrirEmNovaAba(r.caminho);
+                        }
+                      }}
                       className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs text-left cursor-pointer transition-colors disabled:opacity-40 ${
                         ativo
                           ? "bg-slate-900 dark:bg-zinc-100 text-white dark:text-slate-900 font-semibold"
@@ -1831,6 +2147,12 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
                       key={r.caminho}
                       type="button"
                       onClick={() => carregarDiretorio(r.caminho)}
+                      onAuxClick={(e) => {
+                        if (e.button === 1) {
+                          e.preventDefault();
+                          abrirEmNovaAba(r.caminho);
+                        }
+                      }}
                       className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs text-left cursor-pointer transition-colors ${
                         ativo
                           ? "bg-slate-900 dark:bg-zinc-100 text-white dark:text-slate-900 font-semibold"
@@ -1863,7 +2185,7 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
               <span>{erro}</span>
             </div>
           ) : config.modo_visao === "lista" ? (
-            <div className="flex-1 overflow-y-auto">
+            <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
               <table className="w-full text-left border-collapse">
                 <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-[#0e0e11] border-b border-slate-200 dark:border-zinc-800 text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                   <tr>
@@ -1938,10 +2260,19 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
                       const recortado = clipboard?.mover && clipboard.caminhos.includes(item.caminho);
                       const thumbInfo = thumbMap[item.caminho];
                       const tagPlaca = extrairTagPlaca(item.nome);
+                      const isImg = !item.eh_pasta && IMAGE_EXTS.has(item.extensao);
                       return (
                         <tr
                           key={item.caminho}
+                          data-thumb-path={isImg ? item.caminho : undefined}
                           onClick={(e) => selecionarItem(item, e)}
+                          onAuxClick={(e) => {
+                            if (e.button === 1 && item.eh_pasta) {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              abrirEmNovaAba(item.caminho);
+                            }
+                          }}
                           onDoubleClick={(e) => {
                             e.stopPropagation();
                             abrirItem(item);
@@ -1982,6 +2313,7 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
                                 <img
                                   src={thumbInfo.miniatura_data_url}
                                   alt={item.nome}
+                                  decoding="async"
                                   className="w-7 h-7 object-contain rounded-xs bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shrink-0"
                                 />
                               ) : (
@@ -2029,7 +2361,7 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
             </div>
           ) : (
             /* Modo Grade de Miniaturas (Estilo Windows Explorer) */
-            <div className="flex-1 overflow-y-auto p-3">
+            <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-3">
               {itensVisiveis.length === 0 ? (
                 <div className="py-12 text-center font-mono text-xs text-slate-400 dark:text-zinc-500">
                   {carregando ? "Carregando diretório..." : busca ? "Nenhum item corresponde ao filtro." : "Esta pasta está vazia."}
@@ -2047,7 +2379,16 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
                     return (
                       <div
                         key={item.caminho}
+                        data-thumb-path={isImg ? item.caminho : undefined}
+                        style={{ contentVisibility: "auto", containIntrinsicSize: "160px 180px" }}
                         onClick={(e) => selecionarItem(item, e)}
+                        onAuxClick={(e) => {
+                          if (e.button === 1 && item.eh_pasta) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            abrirEmNovaAba(item.caminho);
+                          }
+                        }}
                         onDoubleClick={(e) => {
                           e.stopPropagation();
                           abrirItem(item);
@@ -2397,6 +2738,20 @@ export function ExplorerPage({ onNavigate }: { onNavigate?: (id: ModuloId) => vo
                 <span>Abrir</span>
                 <span className="text-[10px] text-slate-400">Enter</span>
               </button>
+              {ctxMenu.item.eh_pasta && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const it = ctxMenu.item!;
+                    setCtxMenu(null);
+                    abrirEmNovaAba(it.caminho);
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-zinc-800 flex items-center justify-between cursor-pointer"
+                >
+                  <span>Abrir em nova aba</span>
+                  <span className="text-[10px] text-slate-400">Meio</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

@@ -40,6 +40,16 @@ export interface ExplorerListagem {
   tamanho_total: number;
 }
 
+export interface ExplorerTab {
+  id: string;
+  titulo: string;
+  caminho: string;
+  historico: string[];
+  histIdx: number;
+  busca: string;
+  listagem: ExplorerListagem | null;
+}
+
 export interface OperacaoResultado {
   ok: number;
   falhas: string[];
